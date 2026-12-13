@@ -84,6 +84,9 @@ type ModelInfo struct {
 	// MaxContextLength is an explicit per-model context window override from configuration.
 	// It is carried internally for Codex client model catalog generation.
 	MaxContextLength int `json:"-"`
+	// Configured token limits are discovery metadata. Executors retain their own defaults.
+	ConfiguredMaxInputTokens  int `json:"-"`
+	ConfiguredMaxOutputTokens int `json:"-"`
 	// MaxCompletionTokens is the maximum completion tokens
 	MaxCompletionTokens int `json:"max_completion_tokens,omitempty"`
 	// SupportedParameters lists supported parameters
@@ -2096,6 +2099,11 @@ func (r *ModelRegistry) convertModelToMap(model *ModelInfo, handlerType string) 
 		return nil
 	}
 
+	maxOutput := model.ConfiguredMaxOutputTokens
+	if maxOutput <= 0 {
+		maxOutput = model.MaxCompletionTokens
+	}
+
 	switch handlerType {
 	case "openai":
 		result := map[string]any{
@@ -2124,8 +2132,11 @@ func (r *ModelRegistry) convertModelToMap(model *ModelInfo, handlerType string) 
 		if model.MaxContextLength > 0 {
 			result["max_context_length"] = model.MaxContextLength
 		}
-		if model.MaxCompletionTokens > 0 {
-			result["max_completion_tokens"] = model.MaxCompletionTokens
+		if model.ConfiguredMaxInputTokens > 0 {
+			result["max_input_tokens"] = model.ConfiguredMaxInputTokens
+		}
+		if maxOutput > 0 {
+			result["max_completion_tokens"] = maxOutput
 		}
 		if len(model.SupportedParameters) > 0 {
 			result["supported_parameters"] = append([]string(nil), model.SupportedParameters...)
@@ -2148,10 +2159,12 @@ func (r *ModelRegistry) convertModelToMap(model *ModelInfo, handlerType string) 
 			result["display_name"] = model.ID
 		}
 		maxInput := model.ContextLength
+		if model.ConfiguredMaxInputTokens > 0 {
+			maxInput = model.ConfiguredMaxInputTokens
+		}
 		if maxInput <= 0 {
 			maxInput = DefaultClaudeMaxInputTokens
 		}
-		maxOutput := model.MaxCompletionTokens
 		if maxOutput <= 0 {
 			maxOutput = DefaultClaudeMaxOutputTokens
 		}
@@ -2175,16 +2188,22 @@ func (r *ModelRegistry) convertModelToMap(model *ModelInfo, handlerType string) 
 		if model.Description != "" {
 			result["description"] = model.Description
 		}
-		inputTokenLimit := model.InputTokenLimit
+		inputTokenLimit := model.ConfiguredMaxInputTokens
+		if inputTokenLimit <= 0 {
+			inputTokenLimit = model.InputTokenLimit
+		}
 		if inputTokenLimit <= 0 {
 			inputTokenLimit = model.ContextLength
 		}
 		if inputTokenLimit > 0 {
 			result["inputTokenLimit"] = inputTokenLimit
 		}
-		outputTokenLimit := model.OutputTokenLimit
+		outputTokenLimit := model.ConfiguredMaxOutputTokens
 		if outputTokenLimit <= 0 {
-			outputTokenLimit = model.MaxCompletionTokens
+			outputTokenLimit = model.OutputTokenLimit
+		}
+		if outputTokenLimit <= 0 {
+			outputTokenLimit = maxOutput
 		}
 		if outputTokenLimit > 0 {
 			result["outputTokenLimit"] = outputTokenLimit

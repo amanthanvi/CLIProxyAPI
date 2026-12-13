@@ -859,8 +859,19 @@ func (k ClaudeKey) GetPrefix() string { return k.Prefix }
 
 func (k ClaudeKey) GetProxyURL() string { return k.ProxyURL }
 
+// ModelTokenLimits describes optional input and output limits for model discovery.
+// These limits are independent of the combined context and do not rewrite requests.
+type ModelTokenLimits struct {
+	MaxInputTokens  int `yaml:"max-input-tokens,omitempty" json:"max-input-tokens,omitempty"`
+	MaxOutputTokens int `yaml:"max-output-tokens,omitempty" json:"max-output-tokens,omitempty"`
+}
+
+func (l ModelTokenLimits) GetModelTokenLimits() ModelTokenLimits { return l }
+
 // ClaudeModel describes a mapping between an alias and the actual upstream model name.
 type ClaudeModel struct {
+	ModelTokenLimits `yaml:",inline"`
+
 	// Name is the upstream model identifier used when issuing requests.
 	Name string `yaml:"name" json:"name"`
 
@@ -966,6 +977,8 @@ func (k CodexKey) GetProxyURL() string { return k.ProxyURL }
 
 // CodexModel describes a mapping between an alias and the actual upstream model name.
 type CodexModel struct {
+	ModelTokenLimits `yaml:",inline"`
+
 	// Name is the upstream model identifier used when issuing requests.
 	Name string `yaml:"name" json:"name"`
 
@@ -1181,6 +1194,8 @@ type OpenAICompatibilityAPIKey struct {
 // OpenAICompatibilityModel represents a model configuration for OpenAI compatibility,
 // including the actual model name and its alias for API routing.
 type OpenAICompatibilityModel struct {
+	ModelTokenLimits `yaml:",inline"`
+
 	// Name is the actual model name used by the external provider.
 	Name string `yaml:"name" json:"name"`
 

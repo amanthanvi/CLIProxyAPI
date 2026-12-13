@@ -930,6 +930,10 @@ type modelMaxContextLengthEntry interface {
 	GetMaxContextLength() int
 }
 
+type modelTokenLimitsEntry interface {
+	GetModelTokenLimits() config.ModelTokenLimits
+}
+
 type modelCompatEntry interface {
 	GetIsCompat() bool
 }
@@ -969,6 +973,11 @@ func buildConfiguredModelInfo(model modelEntry, ownedBy, modelType string, creat
 			info.ContextLength = maxContextLength
 			info.MaxContextLength = maxContextLength
 		}
+	}
+	if limitsModel, okLimits := any(model).(modelTokenLimitsEntry); okLimits {
+		limits := limitsModel.GetModelTokenLimits()
+		info.ConfiguredMaxInputTokens = limits.MaxInputTokens
+		info.ConfiguredMaxOutputTokens = limits.MaxOutputTokens
 	}
 	if compatModel, okCompat := any(model).(modelCompatEntry); okCompat {
 		info.IsCompat = compatModel.GetIsCompat()

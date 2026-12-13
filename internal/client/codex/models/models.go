@@ -163,7 +163,7 @@ func buildCodexClientModelsWithToolCapabilities(models []map[string]any, provide
 			applyCodexClientDescription(entry, model)
 			applyCodexClientBaseInstructions(entry, model)
 			applyCodexClientMaxContextLengthOverride(entry, model)
-			applyCodexClientMaxTokens(entry, model)
+			applyCodexClientTokenLimits(entry, model)
 			if thinkingSupport := codexClientThinkingSupport(model); thinkingSupport != nil {
 				applyCodexClientThinkingMetadata(entry, thinkingSupport, clientVersion)
 			}
@@ -183,7 +183,7 @@ func buildCodexClientModelsWithToolCapabilities(models []map[string]any, provide
 
 		entry := cloneCodexClientModelMap(defaultTemplate)
 		applyCodexClientModelMetadata(entry, id, model, optimizeMultiAgentV2, clientVersion)
-		applyCodexClientMaxTokens(entry, model)
+		applyCodexClientTokenLimits(entry, model)
 		applyCodexClientSearchToolSupport(entry, id, false, searchToolProvidersForModel, toolSearchCapabilityForModel)
 		applyCPAWebSearchCapability(entry, id, webSearchCapabilityForModel, clientVersion)
 		sanitizeCodexClientReasoningMetadata(entry, clientVersion)
@@ -591,7 +591,10 @@ func applyCodexClientMaxContextLengthOverride(entry map[string]any, model map[st
 	}
 }
 
-func applyCodexClientMaxTokens(entry map[string]any, model map[string]any) {
+func applyCodexClientTokenLimits(entry map[string]any, model map[string]any) {
+	if maxInputTokens := intModelValue(model, "max_input_tokens"); maxInputTokens > 0 {
+		entry["max_input_tokens"] = maxInputTokens
+	}
 	if maxCompletionTokens := intModelValue(model, "max_completion_tokens"); maxCompletionTokens > 0 {
 		entry["max_tokens"] = maxCompletionTokens
 	}
