@@ -66,7 +66,7 @@ func TestUsageObservationTakesOneCopyOfQueuedLastAndIgnoresExpiredProof(t *testi
 		}
 		PopOldest(1)
 		global.mu.Lock()
-		global.lastEnqueuedAt = time.Now().Add(-time.Duration(maxRetentionSeconds+1) * time.Second)
+		global.delivered[0].at = time.Now().Add(-time.Duration(maxRetentionSeconds+1) * time.Second)
 		global.mu.Unlock()
 		if !BeginObservation() {
 			t.Fatal("could not begin observation")
@@ -87,6 +87,33 @@ func TestUsageFallsBackToQueueWhenTheOnlySubscriberIsFull(t *testing.T) {
 		Enqueue([]byte("overflow fallback"))
 		if got := PopOldest(2); len(got) != 1 || string(got[0]) != "overflow fallback" {
 			t.Fatalf("queue = %q, want overflow fallback", got)
+		}
+	})
+}
+
+func TestUsageObservationCoversRecentPoppedAndSubscribedBatches(t *testing.T) {
+	withEnabledQueue(t, func() {
+		for _, s := range []string{"pop-one", "pop-two"} {
+			Enqueue([]byte(s))
+		}
+		PopOldest(2)
+		_, unsubscribe := SubscribeUsage()
+		defer unsubscribe()
+		for _, s := range []string{"push-one", "push-two"} {
+			Enqueue([]byte(s))
+		}
+		if !BeginObservation() {
+			t.Fatal("no observation")
+		}
+		got := EndObservation()
+		if len(got) != 4 {
+			t.Fatalf("observed %d of 4 recently delivered records", len(got))
+		}
+		for range maxObserved {
+			Enqueue([]byte("overflow"))
+		}
+		if !BeginObservation() || EndObservation() != nil {
+			t.Fatal("accepted incomplete delivery evidence")
 		}
 	})
 }

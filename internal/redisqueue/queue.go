@@ -28,9 +28,8 @@ type queue struct {
 	head             int
 	subscribers      map[uint64]chan []byte
 	nextSubscriberID uint64
-	lastHash         [sha256.Size]byte
-	lastEnqueuedAt   time.Time
-	lastQueued       bool
+	delivered        []delivery
+	overflowUntil    time.Time
 	observation      []string
 	observing        bool
 }
@@ -77,14 +76,15 @@ func Enqueue(payload []byte) {
 	if !Enabled() {
 		return
 	}
-	global.lastHash = sha256.Sum256(payload)
-	global.lastEnqueuedAt = time.Now()
-	global.observeLocked(global.lastHash)
-	global.lastQueued = !global.publishToSubscribersLocked(payload)
-	if global.lastQueued {
-		global.pruneLocked(global.lastEnqueuedAt)
+	now := time.Now()
+	sum := sha256.Sum256(payload)
+	global.observeLocked(sum)
+	if global.publishToSubscribersLocked(payload) {
+		global.deliveredLocked(now, sum)
+	} else {
+		global.pruneLocked(now)
 		global.items = append(global.items, queueItem{
-			enqueuedAt: global.lastEnqueuedAt,
+			enqueuedAt: now,
 			payload:    append([]byte(nil), payload...),
 		})
 		global.maybeCompactLocked()
@@ -132,9 +132,8 @@ func (q *queue) clear() {
 	}
 	q.items = nil
 	q.head = 0
-	q.lastHash = [sha256.Size]byte{}
-	q.lastEnqueuedAt = time.Time{}
-	q.lastQueued = false
+	q.delivered = nil
+	q.overflowUntil = time.Time{}
 	q.observation = nil
 	q.observing = false
 	q.subscribers = nil
@@ -225,6 +224,7 @@ func (q *queue) popOldest(count int) [][]byte {
 	out := make([][]byte, 0, count)
 	for i := 0; i < count; i++ {
 		item := q.items[q.head+i]
+		q.deliveredLocked(now, sha256.Sum256(item.payload))
 		out = append(out, item.payload)
 	}
 	q.head += count
