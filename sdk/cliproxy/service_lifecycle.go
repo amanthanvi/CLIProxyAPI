@@ -179,6 +179,7 @@ func (s *Service) Run(ctx context.Context) (errRun error) {
 		s.hooks.OnBeforeStart(s.currentConfig())
 	}
 
+	activated := os.Getenv("LISTEN_PID") != ""
 	s.serverErr = make(chan error, 1)
 	go func() {
 		if errStart := s.server.Start(); errStart != nil {
@@ -241,6 +242,13 @@ func (s *Service) Run(ctx context.Context) (errRun error) {
 		go s.runAntigravityModelRefresh(ctx)
 	}
 
+	if activated {
+		closeControl, errControl := s.serveHandoff(ctx, runCancel)
+		if errControl != nil {
+			return errControl
+		}
+		defer closeControl()
+	}
 	select {
 	case <-ctx.Done():
 		log.Debug("service context cancelled, shutting down...")

@@ -1,6 +1,7 @@
 package redisqueue
 
 import (
+	"crypto/sha256"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,11 @@ type queue struct {
 	head             int
 	subscribers      map[uint64]chan []byte
 	nextSubscriberID uint64
+	lastHash         [sha256.Size]byte
+	lastEnqueuedAt   time.Time
+	lastQueued       bool
+	observation      []string
+	observing        bool
 }
 
 var (
@@ -63,16 +69,26 @@ func SetRetentionSeconds(value int) {
 }
 
 func Enqueue(payload []byte) {
+	if !Enabled() || len(payload) == 0 {
+		return
+	}
+	global.mu.Lock()
+	defer global.mu.Unlock()
 	if !Enabled() {
 		return
 	}
-	if len(payload) == 0 {
-		return
+	global.lastHash = sha256.Sum256(payload)
+	global.lastEnqueuedAt = time.Now()
+	global.observeLocked(global.lastHash)
+	global.lastQueued = !global.publishToSubscribersLocked(payload)
+	if global.lastQueued {
+		global.pruneLocked(global.lastEnqueuedAt)
+		global.items = append(global.items, queueItem{
+			enqueuedAt: global.lastEnqueuedAt,
+			payload:    append([]byte(nil), payload...),
+		})
+		global.maybeCompactLocked()
 	}
-	if global.publishToSubscribers(payload) {
-		return
-	}
-	global.enqueue(payload)
 }
 
 func EnqueueError(payload []byte) {
@@ -116,6 +132,11 @@ func (q *queue) clear() {
 	}
 	q.items = nil
 	q.head = 0
+	q.lastHash = [sha256.Size]byte{}
+	q.lastEnqueuedAt = time.Time{}
+	q.lastQueued = false
+	q.observation = nil
+	q.observing = false
 	q.subscribers = nil
 	q.mu.Unlock()
 
@@ -124,39 +145,27 @@ func (q *queue) clear() {
 	}
 }
 
-func (q *queue) enqueue(payload []byte) {
-	now := time.Now()
-
-	q.mu.Lock()
-	defer q.mu.Unlock()
-
-	q.pruneLocked(now)
-	q.items = append(q.items, queueItem{
-		enqueuedAt: now,
-		payload:    append([]byte(nil), payload...),
-	})
-	q.maybeCompactLocked()
-}
-
 func (q *queue) publishToSubscribers(payload []byte) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if len(q.subscribers) == 0 {
-		return false
-	}
+	return q.publishToSubscribersLocked(payload)
+}
 
+func (q *queue) publishToSubscribersLocked(payload []byte) bool {
+	delivered := false
 	for id, subscriber := range q.subscribers {
 		cloned := append([]byte(nil), payload...)
 		select {
 		case subscriber <- cloned:
+			delivered = true
 		default:
 			delete(q.subscribers, id)
 			close(subscriber)
 		}
 	}
 
-	return true
+	return delivered
 }
 
 func (q *queue) subscribe(buffer int, initialPayload []byte) (<-chan []byte, func()) {
@@ -230,11 +239,7 @@ func (q *queue) pruneLocked(now time.Time) {
 		return
 	}
 
-	windowSeconds := retentionSeconds.Load()
-	if windowSeconds <= 0 {
-		windowSeconds = defaultRetentionSeconds
-	}
-	cutoff := now.Add(-time.Duration(windowSeconds) * time.Second)
+	cutoff := now.Add(-time.Duration(retentionSeconds.Load()) * time.Second)
 	for q.head < len(q.items) && q.items[q.head].enqueuedAt.Before(cutoff) {
 		q.head++
 	}

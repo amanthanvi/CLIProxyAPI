@@ -336,5 +336,11 @@ func (s *Server) serveManagementControlPanel(c *gin.Context) {
 		}
 	}
 
+	// The managed HTML symlink may move backwards on rollback. A newer
+	// browser timestamp must not suppress the currently selected asset.
+	if os.Getenv("MANAGEMENT_STATIC_PATH") != "" {
+		c.Header("Cache-Control", "no-store")
+		c.Request.Header.Del("If-Modified-Since")
+	}
 	c.File(filePath)
 }

@@ -69,7 +69,7 @@ func TestAcceptMuxRecoversFromEMFILE(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- server.acceptMuxConnections(listener, muxLn)
+		errCh <- server.acceptMuxConnections(listener, muxLn, nil)
 	}()
 
 	srv.Listener = muxLn
@@ -113,7 +113,7 @@ func TestAcceptMuxUnauthenticatedRESPDoesNotStarveHTTP(t *testing.T) {
 	}()
 
 	go func() {
-		_ = srv.acceptMuxConnections(listener, muxLn)
+		_ = srv.acceptMuxConnections(listener, muxLn, nil)
 	}()
 	go func() {
 		_ = srv.server.Serve(muxLn)
@@ -193,7 +193,7 @@ func TestServerRejectsIncompleteUnauthenticatedRequestBodiesPromptly(t *testing.
 			}()
 
 			go func() {
-				_ = srv.acceptMuxConnections(listener, muxLn)
+				_ = srv.acceptMuxConnections(listener, muxLn, nil)
 			}()
 			go func() {
 				_ = srv.server.Serve(muxLn)
@@ -415,7 +415,7 @@ func TestAcceptMuxNotBlockedByIdleConnection(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- server.acceptMuxConnections(listener, muxLn)
+		errCh <- server.acceptMuxConnections(listener, muxLn, nil)
 	}()
 
 	srv.Listener = muxLn

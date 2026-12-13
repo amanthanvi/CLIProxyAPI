@@ -631,8 +631,9 @@ type Plugin interface {
 }
 
 type queueItem struct {
-	ctx    context.Context
-	record Record
+	ctx     context.Context
+	record  Record
+	flushed chan struct{}
 }
 
 // Manager maintains a queue of usage records and delivers them to registered plugins.
@@ -781,6 +782,33 @@ func (m *Manager) Publish(ctx context.Context, record Record) {
 	m.cond.Signal()
 }
 
+// Flush waits for earlier records to reach every plugin.
+func Flush(ctx context.Context) error {
+	return DefaultManager().flush(ctx)
+}
+
+func (m *Manager) flush(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.Start(context.Background())
+	flushed := make(chan struct{})
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return fmt.Errorf("usage dispatcher is closed")
+	}
+	m.queue = append(m.queue, queueItem{flushed: flushed})
+	m.mu.Unlock()
+	m.cond.Signal()
+	select {
+	case <-flushed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (m *Manager) run(ctx context.Context) {
 	for {
 		m.mu.Lock()
@@ -795,6 +823,10 @@ func (m *Manager) run(ctx context.Context) {
 		m.queue[0] = queueItem{}
 		m.queue = m.queue[1:]
 		m.mu.Unlock()
+		if item.flushed != nil {
+			close(item.flushed)
+			continue
+		}
 		m.dispatch(item)
 	}
 }

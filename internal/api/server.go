@@ -51,6 +51,7 @@ type Server struct {
 	// muxBaseListener is the shared TCP listener used to serve both HTTP and Redis protocol traffic.
 	listenerMu      sync.Mutex
 	muxBaseListener net.Listener
+	handoff         *handoffGate
 
 	// muxHTTPListener receives HTTP connections selected by the multiplexer.
 	muxHTTPListener *muxListener
@@ -336,9 +337,14 @@ func (s *Server) Start() error {
 	}
 
 	addr := s.server.Addr
-	listener, errListen := net.Listen("tcp", addr)
+	listener, activated, errListen := listenTCP(addr)
 	if errListen != nil {
 		return fmt.Errorf("failed to start HTTP server: %v", errListen)
+	}
+
+	var gate *handoffGate
+	if activated {
+		gate = &handoffGate{listener: listener.(*net.TCPListener)}
 	}
 
 	cfg := s.getConfig()
@@ -378,6 +384,7 @@ func (s *Server) Start() error {
 	s.listenerMu.Lock()
 	s.muxBaseListener = listener
 	s.muxHTTPListener = httpListener
+	s.handoff = gate
 	s.listenerMu.Unlock()
 
 	httpErrCh := make(chan error, 1)
@@ -387,7 +394,7 @@ func (s *Server) Start() error {
 		httpErrCh <- s.server.Serve(httpListener)
 	}()
 	go func() {
-		acceptErrCh <- s.acceptMuxConnections(listener, httpListener)
+		acceptErrCh <- s.acceptMuxConnections(listener, httpListener, gate)
 	}()
 
 	select {
@@ -396,6 +403,7 @@ func (s *Server) Start() error {
 		muxBase := s.muxBaseListener
 		muxHTTP := s.muxHTTPListener
 		s.muxBaseListener = nil
+		s.handoff = nil
 		s.muxHTTPListener = nil
 		s.listenerMu.Unlock()
 		if muxBase != nil {
@@ -422,6 +430,7 @@ func (s *Server) Start() error {
 		muxBase := s.muxBaseListener
 		s.muxHTTPListener = nil
 		s.muxBaseListener = nil
+		s.handoff = nil
 		s.listenerMu.Unlock()
 		if muxHTTP != nil {
 			_ = muxHTTP.Close()
@@ -470,6 +479,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	s.muxHTTPListener = nil
 	muxBase := s.muxBaseListener
 	s.muxBaseListener = nil
+	s.handoff = nil
 	s.listenerMu.Unlock()
 
 	if muxHTTP != nil {

@@ -138,7 +138,7 @@ func TestServerWebsocketTunnel_TLSWithoutALPNClosesRawTransport(t *testing.T) {
 			serveDone := make(chan error, 1)
 			acceptDone := make(chan error, 1)
 			go func() { serveDone <- apiSrv.server.Serve(httpListener) }()
-			go func() { acceptDone <- apiSrv.acceptMuxConnections(tlsListener, httpListener) }()
+			go func() { acceptDone <- apiSrv.acceptMuxConnections(tlsListener, httpListener, nil) }()
 			t.Cleanup(func() {
 				if errStop := apiSrv.Stop(context.Background()); errStop != nil {
 					t.Errorf("stop test server: %v", errStop)

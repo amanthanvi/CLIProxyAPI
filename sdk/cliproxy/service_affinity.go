@@ -96,9 +96,16 @@ func (s *Service) runAffinityCheckpointTicks(stop <-chan struct{}, ticks <-chan 
 }
 
 func (s *Service) checkpointAffinity() error {
+	return s.saveAffinity(false)
+}
+
+func (s *Service) saveAffinity(requireComplete bool) error {
 	s.affinityMu.Lock()
 	defer s.affinityMu.Unlock()
 	if s.affinityStore == nil || s.coreManager == nil {
+		if requireComplete {
+			return errors.New("affinity persistence unavailable")
+		}
 		return nil
 	}
 	snapshot, err := s.coreManager.SnapshotAffinity(time.Now())
@@ -106,6 +113,9 @@ func (s *Service) checkpointAffinity() error {
 		return errors.New("affinity snapshot unavailable")
 	}
 	if snapshot.Truncated {
+		if requireComplete {
+			return errors.New("incomplete affinity snapshot")
+		}
 		log.Warn("affinity checkpoint reached capacity; oldest hints omitted")
 	}
 	dates, err := helps.SnapshotClaudeSessionDates(time.Now())

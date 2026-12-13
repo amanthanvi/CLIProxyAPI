@@ -64,3 +64,24 @@ func TestServerDrainReportsIncompleteHandlers(t *testing.T) {
 		t.Fatalf("incomplete drain reported as success: %v", err)
 	}
 }
+
+func TestPrepareHandoffRespectsUpgradesAndExpiry(t *testing.T) {
+	s := &Server{}
+	h := s.trackAdmission(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	check := func(upgrade, expected string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("Upgrade", upgrade)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || w.Header().Get("Connection") != expected {
+			t.Fatal("unexpected response during handoff preparation")
+		}
+	}
+	check("", "")
+	s.PrepareHandoff()
+	check("", "close")
+	check("websocket", "")
+	s.admission.prepareUntil = time.Now().Add(-time.Second)
+	check("", "")
+}

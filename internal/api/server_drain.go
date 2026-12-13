@@ -5,11 +5,13 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"time"
 )
 
 type requestAdmission struct {
 	mu              sync.Mutex
 	stopping        bool
+	prepareUntil    time.Time
 	active          int
 	idle            chan struct{}
 	hijacked        map[net.Conn]struct{}
@@ -49,6 +51,12 @@ func (s *Server) trackAdmission(next http.Handler) http.Handler {
 		}
 		if s.admission.active == 0 {
 			s.admission.idle = make(chan struct{})
+		}
+		// Let pooled loopback connections finish their next response normally
+		// while the operator stages a replacement. Never race Close against
+		// a reused POST or interfere with a protocol upgrade.
+		if !s.admission.prepareUntil.IsZero() && time.Now().Before(s.admission.prepareUntil) && r.Header.Get("Upgrade") == "" {
+			w.Header().Set("Connection", "close")
 		}
 		s.admission.active++
 		s.admission.mu.Unlock()

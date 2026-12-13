@@ -25,7 +25,7 @@ func startRedisMuxListener(t *testing.T, server *Server) (addr string, stop func
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- server.acceptMuxConnections(listener, nil)
+		errCh <- server.acceptMuxConnections(listener, nil, nil)
 	}()
 
 	stop = func() {

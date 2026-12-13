@@ -74,14 +74,20 @@ func waitAcceptRetry(httpListener *muxListener, delay time.Duration) bool {
 	}
 }
 
-func (s *Server) acceptMuxConnections(listener net.Listener, httpListener *muxListener) error {
+func (s *Server) acceptMuxConnections(listener net.Listener, httpListener *muxListener, gate *handoffGate) error {
 	if s == nil || listener == nil {
 		return net.ErrClosed
 	}
 
 	var retryDelay time.Duration
 	for {
-		conn, errAccept := listener.Accept()
+		var conn net.Conn
+		var errAccept error
+		if gate != nil && listener == gate.listener && httpListener != nil {
+			conn, errAccept = gate.accept(httpListener.closeCh)
+		} else {
+			conn, errAccept = listener.Accept()
+		}
 		if errAccept != nil {
 			if httpListener != nil && httpListener.isClosed() {
 				return net.ErrClosed
@@ -179,6 +185,11 @@ func (s *Server) routeMuxConnection(conn net.Conn, httpListener *muxListener) {
 	}
 
 	if isRedisRESPPrefix(prefix[0]) {
+		// Keeper subscriptions reconnect independently. Usage delivery is
+		// checked against its committed inbox before the operator proceeds.
+		if tracked, ok := conn.(*handoffConn); ok {
+			tracked.release()
+		}
 		s.handleRedisConnection(conn, reader)
 		return
 	}
