@@ -23,7 +23,9 @@ func TestPayloadFinalizerDefaultsUseOriginalAndNormalizeBeforeRules(t *testing.T
 	}}
 	req := cliproxyexecutor.Request{Model: "alias"}
 	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"X-Test": {"yes"}, "User-Agent": {"codex-cli/0.1"}}}
-	finalize := NewPayloadFinalizer(cfg, "openai", "upstream", "openai", "", []byte(`{"present":"caller"}`), req, opts)
+	original := []byte(`{"present":"caller"}`)
+	finalize := NewPayloadFinalizer(cfg, "openai", "upstream", "openai", "", original, req, opts)
+	clear(original) // Configured defaults must use the snapshot even if the caller reuses the buffer.
 	body := []byte(`{"missing":"built-in","present":"caller","late":"injected","tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object","properties":{"count":{"type":"integer"}}}}}]}`)
 	out := FinalizePayload(WithPayloadFinalizer(context.Background(), finalize), body)
 	if ojson.GetBytes(out, "missing").String() != "user default" || ojson.GetBytes(out, "present").String() != "caller" || ojson.GetBytes(out, "late").Exists() || ojson.GetBytes(out, "tools.0.function.parameters.properties.count.type").String() != "number" {

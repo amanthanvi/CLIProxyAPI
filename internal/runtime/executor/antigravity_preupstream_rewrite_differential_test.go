@@ -429,3 +429,22 @@ func syntheticAntigravityNameRepairBenchmarkPayload(inlineBytes, turns int) []by
 	payload.WriteString(`]}}`)
 	return []byte(payload.String())
 }
+
+func TestAntigravityMediaWithAndWithoutFunctionResponses(t *testing.T) {
+	for _, turns := range []int{0, 2} {
+		body := syntheticAntigravityNameRepairBenchmarkPayload(1024, turns)
+		doc := ojson.NewDoc(body)
+		changed := normalizeAntigravityGeminiFunctionResponseRolesDoc(doc)
+		if changed != (turns > 0) || !bytes.Equal(doc.Bytes(), legacyNormalizeAntigravityGeminiFunctionResponseRoles(body)) {
+			t.Fatalf("unexpected media history after %d tool turns", turns)
+		}
+	}
+}
+
+func BenchmarkAntigravityMediaWithoutFunctionResponses(b *testing.B) {
+	doc := ojson.NewDoc(syntheticAntigravityNameRepairBenchmarkPayload(1<<20, 0))
+	b.ReportAllocs()
+	for b.Loop() {
+		normalizeAntigravityGeminiFunctionResponseRolesDoc(doc)
+	}
+}

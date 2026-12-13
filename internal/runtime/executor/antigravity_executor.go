@@ -24,6 +24,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
 	antigravityclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/antigravity/claude"
+	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -635,6 +636,15 @@ func normalizeAntigravityGeminiFunctionResponseRolesDoc(doc *ojson.Doc) bool {
 	}
 	contents := doc.Get("request.contents")
 	if !contents.IsArray() {
+		return false
+	}
+	// Avoid copying inline media into a temporary envelope when there is nothing to repair.
+	hasResponse := false
+	contents.ForEach(func(_, content ojson.Result) bool {
+		hasResponse = translatorcommon.GeminiPartsHaveFunctionResponse(content.Get("parts"))
+		return !hasResponse
+	})
+	if !hasResponse {
 		return false
 	}
 	wrapped := []byte(`{"request":{"contents":` + contents.Raw + `}}`)

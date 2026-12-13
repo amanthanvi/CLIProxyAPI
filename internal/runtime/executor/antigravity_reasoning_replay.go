@@ -832,7 +832,8 @@ func prepareAntigravityGeminiReasoningReplayPayloadDocWithOptions(ctx context.Co
 	if doc == nil || !antigravityUsesReasoningReplayCache(modelName) {
 		return antigravityReasoningReplayScope{}, false, nil
 	}
-	originalContentsRaw := doc.Get("request.contents").Raw
+	originalContents := doc.Get("request.contents")
+	originalContentsRaw := originalContents.Raw
 	scope, replayApplied, errReplay := applyAntigravityReasoningReplayCacheDocWithMode(ctx, modelName, req, opts, doc, reserveOnMiss)
 	changed := replayApplied
 	if errReplay != nil {
@@ -866,17 +867,8 @@ func prepareAntigravityGeminiReasoningReplayPayloadDocWithOptions(ctx context.Co
 	if antigravityRepairUnsignedFirstFunctionCallsDoc(doc) {
 		changed = true
 	}
-	currentContentsRaw := doc.Get("request.contents").Raw
-	currentWrapped := []byte(`{}`)
-	if currentContentsRaw != "" {
-		currentWrapped = []byte(`{"request":{"contents":` + currentContentsRaw + `}}`)
-	}
-	if errPairing := internalsignature.ValidateGeminiFunctionCallPairing(currentWrapped); errPairing != nil {
-		origWrapped := []byte(`{}`)
-		if originalContentsRaw != "" {
-			origWrapped = []byte(`{"request":{"contents":` + originalContentsRaw + `}}`)
-		}
-		originalPairingValid := internalsignature.ValidateGeminiFunctionCallPairing(origWrapped) == nil
+	if errPairing := internalsignature.ValidateGeminiFunctionCallPairingContents(doc.Get("request.contents"), "request.contents"); errPairing != nil {
+		originalPairingValid := internalsignature.ValidateGeminiFunctionCallPairingContents(originalContents, "request.contents") == nil
 		if replayApplied && originalPairingValid && scope.valid() && reserveOnMiss {
 			if _, errDelete := internalcache.DeleteAntigravityReasoningReplayItemsIfUnchanged(ctx, scope.modelName, scope.sessionKey, scope.cacheSnapshot); errDelete != nil {
 				logAntigravityReasoningReplayDegraded(scope, "invalidate", errDelete)

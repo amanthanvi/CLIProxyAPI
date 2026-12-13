@@ -52,7 +52,10 @@ func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root str
 	requestedModel := PayloadRequestedModel(opts, req.Model)
 	requestPath := PayloadRequestPath(opts)
 	headers := opts.Headers.Clone()
-	source := append([]byte(nil), original...)
+	var source []byte
+	if cfg != nil && hasPayloadRules(cfg.Payload) {
+		source = append([]byte(nil), original...)
+	}
 	var auth *cliproxyauth.Auth
 	if len(auths) > 0 {
 		auth = auths[0]

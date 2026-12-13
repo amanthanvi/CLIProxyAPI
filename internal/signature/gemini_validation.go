@@ -296,6 +296,11 @@ func ValidateGeminiThoughtSignatures(inputRawJSON []byte, opts ...GeminiThoughtS
 // may validate a freshly returned model step before tool outputs exist.
 func ValidateGeminiFunctionCallPairing(inputRawJSON []byte) error {
 	contents, contentsPath := geminiContents(inputRawJSON)
+	return ValidateGeminiFunctionCallPairingContents(contents, contentsPath)
+}
+
+// ValidateGeminiFunctionCallPairingContents validates an existing contents view without copying its media.
+func ValidateGeminiFunctionCallPairingContents(contents ojson.Result, contentsPath string) error {
 	if !contents.IsArray() {
 		return nil
 	}
