@@ -432,3 +432,17 @@ func TestResponsesSanitizesOrphanToolOutputsThroughHTTPAndCompact(t *testing.T) 
 		}
 	}
 }
+
+func TestResponsesStreamPreservesServerConnectionClose(t *testing.T) {
+	handler, model := newResponsesMultiAgentTestHandler(t, &responsesMultiAgentCaptureExecutor{})
+	router := gin.New()
+	router.POST("/v1/responses", handler.Responses)
+	payload := fmt.Sprintf(`{"model":%q,"stream":true,"input":"ping"}`, model)
+	request := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewBufferString(payload))
+	recorder := httptest.NewRecorder()
+	recorder.Header().Set("Connection", "close")
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || recorder.Result().Header.Get("Connection") != "close" {
+		t.Fatal("stream did not preserve connection retirement")
+	}
+}
